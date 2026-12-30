@@ -1,0 +1,12 @@
+{
+  "appId": "com.chx.music",
+  "appName": "CHX Music",
+  "webDir": "www",
+  "server": {
+    "url": "https://chx-music-app-api-yt-chx.vercel.app/",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
