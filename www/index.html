@@ -2,11 +2,163 @@
 <html lang="hi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>CHX Music</title>
-  <meta http-equiv="refresh" content="0; url=https://chx-music-app-api-yt-chx.vercel.app/" />
+  <link rel="icon" type="image/png" href="./icon.png" />
+  <link rel="apple-touch-icon" href="./icon.png" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #050507;
+      color: #fff;
+      font-family: sans-serif;
+      overflow: hidden;
+    }
+    #appFrame {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+      background: #050507;
+    }
+    #statusBar {
+      position: fixed;
+      left: 12px;
+      bottom: 12px;
+      z-index: 9999;
+      background: rgba(15, 18, 28, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      color: #dce6ff;
+      pointer-events: none;
+    }
+  </style>
 </head>
-<body style="background:#050507;color:#fff;font-family:sans-serif;display:grid;place-items:center;height:100vh;margin:0;">
-  <p>Loading CHX Music...</p>
+<body>
+  <iframe
+    id="appFrame"
+    src="https://chx-music-app-api-yt-chx.vercel.app/"
+    allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+    referrerpolicy="no-referrer-when-downgrade"
+  ></iframe>
+  <div id="statusBar">CHX Music • Bridge Ready</div>
+
+  <script id="chx-bg-sync">
+  (function () {
+    if (window.__chxBgSyncLoaded) return;
+    window.__chxBgSyncLoaded = true;
+
+    const frame = document.getElementById("appFrame");
+    const statusEl = document.getElementById("statusBar");
+
+    try {
+      Object.defineProperty(document, "hidden", { get: () => false });
+      Object.defineProperty(document, "visibilityState", { get: () => "visible" });
+      document.addEventListener("visibilitychange", (e) => e.stopImmediatePropagation(), true);
+    } catch (_) {}
+
+    function getDoc() {
+      try {
+        return frame && frame.contentDocument ? frame.contentDocument : document;
+      } catch (_) {
+        return document;
+      }
+    }
+
+    function getWin() {
+      try {
+        return frame && frame.contentWindow ? frame.contentWindow : window;
+      } catch (_) {
+        return window;
+      }
+    }
+
+    function getYtPlayer(win) {
+      try {
+        for (const k of Object.keys(win)) {
+          const v = win[k];
+          if (v && typeof v === "object" && typeof v.getCurrentTime === "function" && typeof v.getDuration === "function") {
+            return v;
+          }
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    window.__chxHandleNotifCmd = function (cmd, posMs) {
+      const doc = getDoc();
+      const win = getWin();
+      const yt = getYtPlayer(win);
+      const media = doc.querySelector("audio, video") || document.querySelector("audio, video");
+
+      if (cmd === "next") {
+        if (yt && typeof yt.nextVideo === "function") yt.nextVideo();
+        doc.querySelector('[data-action="next"], .next-btn, #nextBtn, [aria-label*="Next" i]')?.click();
+        return;
+      }
+      if (cmd === "prev") {
+        if (yt && typeof yt.previousVideo === "function") yt.previousVideo();
+        doc.querySelector('[data-action="prev"], .prev-btn, #prevBtn, [aria-label*="Prev" i]')?.click();
+        return;
+      }
+      if (yt) {
+        if (cmd === "play" && yt.playVideo) yt.playVideo();
+        else if (cmd === "pause" && yt.pauseVideo) yt.pauseVideo();
+        else if (cmd === "seek" && yt.seekTo) yt.seekTo(posMs / 1000, true);
+      } else if (media) {
+        if (cmd === "play") media.play().catch(() => {});
+        else if (cmd === "pause") media.pause();
+        else if (cmd === "seek") media.currentTime = posMs / 1000;
+      }
+    };
+
+    let lastKey = "";
+    setInterval(function () {
+      const n = window.CHXNative;
+      const doc = getDoc();
+      const win = getWin();
+      const media = doc.querySelector("audio, video") || document.querySelector("audio, video");
+      const yt = getYtPlayer(win);
+
+      let title = (doc.querySelector(".track-title, .song-title, #trackTitle, #playerTitle")?.textContent || doc.title || "CHX Music").trim();
+      let artist = (doc.querySelector(".track-artist, .artist-name, #trackArtist, #playerArtist")?.textContent || "CHX Music").trim();
+      let posMs = 0, durMs = 0, playing = false, streamUrl = "";
+
+      if (yt && typeof yt.getPlayerState === "function") {
+        playing = yt.getPlayerState() === 1;
+        posMs = Math.max(0, Math.floor((yt.getCurrentTime() || 0) * 1000));
+        durMs = Math.max(0, Math.floor((yt.getDuration() || 0) * 1000));
+        const info = yt.getVideoData ? yt.getVideoData() : null;
+        if (info && info.title) title = info.title;
+        if (info && info.author) artist = info.author;
+      } else if (media) {
+        playing = !media.paused && !media.ended;
+        posMs = Math.max(0, Math.floor((media.currentTime || 0) * 1000));
+        durMs = Number.isFinite(media.duration) ? Math.max(0, Math.floor(media.duration * 1000)) : 0;
+        if (/^https?:\/\//.test(media.currentSrc || "")) streamUrl = media.currentSrc;
+      }
+
+      if (statusEl) {
+        statusEl.textContent = n && typeof n.updatePlaybackQueue === "function"
+          ? (playing ? "Playing • " + title : "Bridge Connected")
+          : "Web Mode (No Native Bridge)";
+      }
+
+      if (!n || typeof n.updatePlaybackQueue !== "function") return;
+      const key = title + "|" + streamUrl;
+      const forceUrl = Boolean(streamUrl && key !== lastKey);
+      lastKey = key;
+
+      if (playing || durMs > 0) {
+        n.updatePlaybackQueue(title, artist, posMs, durMs, playing, streamUrl, "[]", 0, forceUrl);
+      }
+    }, 1000);
+  })();
+  </script>
 </body>
 </html>
